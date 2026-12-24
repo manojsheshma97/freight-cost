@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Freight Cost</title>
+<link rel="icon" href="data:,">
+<style>
+/* Apple style: system font and greys, one indigo accent, grouped lists, 44px targets */
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--mute:#6e6e73;--line:#d2d2d7;--fill:#ececef;--seg:#fff;--off:#8e8e93;--on:#248a3d;--brand:#4f4bd1;--link:#4f4bd1;--warn:#8a5200;--warnbg:#fff4e0;--bad:#c9211e}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--mute:#a1a1a6;--line:#38383a;--fill:#2c2c2e;--seg:#636366;--off:#6c6c70;--on:#30d158;--link:#a5a3ff;--warn:#ffc266;--warnbg:#33270f;--bad:#ff6961}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:-.022em;-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:calc(36px + env(safe-area-inset-top)) 20px calc(60px + env(safe-area-inset-bottom))}
+h1{font-size:clamp(30px,7vw,40px);line-height:1.1;margin:0 0 6px;font-weight:700;letter-spacing:-.03em}h2{font-size:20px;line-height:1.2;margin:36px 0 10px;font-weight:600}p{margin:4px 0}
+.mute{color:var(--mute);font-size:15px}.foot{color:var(--mute);font-size:13px;letter-spacing:-.006em;margin:8px 16px 0}
+.group{background:var(--card);border-radius:18px;overflow:hidden;margin-top:20px}h2+.group{margin-top:0}
+.cell{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 16px}
+.cell:not([hidden])~.cell::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:1px solid var(--line)}
+.cell>span:first-child:not(.t){flex:none;max-width:60%}.cell>.t{flex:1;min-width:0;padding:6px 0}.cell>.v{margin-left:auto;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+.sub{display:block;color:var(--mute);font-size:14px}
+input,select,button{font:inherit;letter-spacing:inherit;color:var(--ink);background:none;border:0;min-width:0}
+.cell input:not([type=checkbox]),.cell select{flex:1;min-height:44px;padding:0;text-align:right;border-radius:8px}
+.cell select{appearance:none;-webkit-appearance:none;text-align-last:right;color:var(--link);text-overflow:ellipsis}.cell input[type=date]{flex:0 1 auto;margin-left:auto}.cell input::-webkit-date-and-time-value{text-align:right}
+.cell input[type=number]{appearance:textfield;-moz-appearance:textfield}.cell input::-webkit-inner-spin-button{display:none}.cell input::placeholder{color:var(--mute);opacity:1}
+select option{color:CanvasText;background:Canvas}.unit{color:var(--mute)}
+input[role=switch]{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;margin:0 0 0 auto;border-radius:99px;background:var(--off);cursor:pointer;transition:background .2s}input[role=switch]::before{content:"";display:block;width:27px;height:27px;margin:2px;border-radius:50%;background:#fff;transition:transform .2s}input[role=switch]:checked{background:var(--on)}input[role=switch]:checked::before{transform:translateX(20px)}label.cell{cursor:pointer}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border:0;border-radius:12px;padding:2px;margin:20px 0 0}.seg label{position:relative;display:grid;place-items:center;min-height:44px;border-radius:10px;font-size:15px;font-weight:500;cursor:pointer}.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.seg label:has(:checked){background:var(--seg)}.seg label:has(:focus-visible){outline:3px solid var(--link)}
+.main{width:100%;min-height:50px;margin-top:20px;padding:10px 22px;font-weight:600;background:var(--brand);color:#fff;border-radius:999px;cursor:pointer;transition:opacity .12s}.main:active{opacity:.6}.main:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.hero{background:var(--card);border-radius:22px;padding:22px 20px;margin-top:24px}.big{font-size:clamp(34px,10vw,48px);font-weight:700;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.big small{font-size:20px;font-weight:500;color:var(--mute);letter-spacing:-.02em}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:14px;padding:12px 16px;margin:16px 0 0;font-size:15px}.err{color:var(--bad);margin:14px 16px 0}
+.bar{height:6px;border-radius:9px;background:var(--fill);margin-top:7px}.bar i{display:block;height:100%;border-radius:9px;background:var(--brand)}
+a{color:var(--link);text-underline-offset:3px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>What should this freight cost?</h1><p class="mute">Price per mile in the United States, learned from public federal data.</p>
+<fieldset class="seg" id="kinds" aria-label="Type of load">
+<label><input type="radio" name="kind" value="truck" checked>Truckload</label><label><input type="radio" name="kind" value="ltl">LTL</label><label><input type="radio" name="kind" value="rail">Rail</label></fieldset>
+
+<form id="truck"><div class="group">
+<label class="cell"><span>From</span><select name="origin" required></select></label>
+<label class="cell"><span>To</span><select name="destination" required></select></label>
+<label class="cell"><span>Pickup date</span><input name="date" type="date" required></label>
+<div class="cell"><span>Distance</span><span class="v" id="truckMiles"></span></div>
+<div class="cell"><span>Equipment</span><span class="v">Refrigerated trailer</span></div></div>
+<p class="foot">You pay for the whole truck, so weight does not change this price. The data covers refrigerated trailers only.</p>
+<button class="main">Predict cost</button></form>
+
+<form id="ltl" hidden><div class="group">
+<label class="cell"><span>Distance</span><input name="miles" type="number" inputmode="numeric" min="1" max="6000" placeholder="700" required><span class="unit">miles</span></label>
+<label class="cell"><span>Weight</span><input name="pounds" type="number" inputmode="numeric" min="1" max="20000" placeholder="500" required><span class="unit">lb</span></label></div>
+<p class="foot">Less than truckload: your goods share a truck. There is no free shipment data to learn from, so this shows typical real quotes, not a prediction.</p>
+<button class="main">Show typical quotes</button></form>
+
+<form id="rail" hidden>
+<fieldset class="seg" aria-label="Rail service"><label><input type="radio" name="mode" value="intermodal" checked>Container</label><label><input type="radio" name="mode" value="carload">Rail car</label></fieldset>
+<div class="group">
+<label class="cell"><span>From</span><select name="origin" required></select></label>
+<label class="cell"><span>To</span><select name="destination" required></select></label>
+<label class="cell"><span>Distance</span><input name="miles" type="number" inputmode="numeric" min="50" max="6000" required><span class="unit">miles</span></label>
+<label class="cell"><span>Pickup date</span><input name="date" type="date" required></label></div>
+<div class="group">
+<label class="cell"><span>Goods</span><select name="commodity" required></select></label>
+<label class="cell" data-car><span>Equipment</span><select name="car_type"></select></label>
+<label class="cell" data-car><span>Car owner</span><select name="owner"><option value="P">Shipper or leasing company</option><option value="R">Railroad</option><option value="T">Shared pool (TTX)</option></select></label>
+<label class="cell"><span id="tonsLabel">Weight</span><input name="tons" type="number" inputmode="decimal" min="1" step="any" required><span class="unit">tons</span></label>
+<label class="cell"><span id="unitsLabel">Containers</span><input name="carloads" type="number" inputmode="numeric" min="1" max="150" value="1" required></label>
+<label class="cell"><span>Hazardous material</span><input name="hazard" type="checkbox" role="switch"></label></div>
+<p class="foot" id="railNote"></p>
+<button class="main">Predict cost</button></form>
+
+<p class="err" id="error" role="alert" hidden></p>
+<section id="result" aria-live="polite"></section>
+<section id="accuracy"></section>
+<p class="foot" style="margin-top:32px">Sources: <a href="https://agtransport.usda.gov/d/acar-e3r8">USDA truck rates</a>, <a href="https://agtransport.usda.gov/d/xve5-xb56">federal rail waybill sample</a>, <a href="https://agtransport.usda.gov/d/x88w-atzp">diesel prices</a>, and LTL quotes from <a href="https://transportli.com/ltl-freight/what-is-ltl-freight/">Transportli</a> (CC BY 4.0). Estimates only, not quotes.</p>
+</main><script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=(n,d=0)=>'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),num=n=>Number(n).toLocaleString('en-US');
+const day=s=>new Date(s+'T00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),city=s=>s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+const cell=(l,v,sub)=>`<div class="cell"><span class="t">${l}${sub?`<span class="sub">${sub}</span>`:''}</span><span class="v">${v}</span></div>`;
+const opts=list=>list.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+const FORMS=['truck','ltl','rail'],kind=()=>$('[name=kind]:checked').value;
+let D,A,asked=0;
+async function api(path,body){let r;try{r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})}catch{throw Error('Freight Cost is not running. Start it again with start.sh.')}
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(Array.isArray(d.detail)?d.detail.map(x=>`Check ${x.loc.at(-1)}: ${x.msg}.`).join(' '):d.detail||'Something went wrong. Try again.');return d}
+function clear(){asked++;$('#result').innerHTML='';$('#error').hidden=true}
+
+function truckLane(){const f=$('#truck');return D.truck_lanes.find(l=>l.origin===f.origin.value&&l.destination===f.destination.value)}
+function truckCities(){const f=$('#truck'),old=f.destination.value,list=D.truck_lanes.filter(l=>l.origin===f.origin.value).map(l=>[l.destination,city(l.destination)]);f.destination.innerHTML=opts(list);if(list.some(x=>x[0]===old))f.destination.value=old;truckMiles()}
+function truckMiles(){$('#truckMiles').textContent=num(truckLane().miles)+' miles'}
+const railMode=()=>$('#rail [name=mode]:checked').value;
+function railMiles(){const f=$('#rail'),k=D.rail_miles[f.origin.value+'>'+f.destination.value];f.miles.value=k?k[0]:'';f.miles.placeholder=k?'':'Enter rail miles'}
+function railSetup(){const f=$('#rail'),box=railMode()==='intermodal';f.querySelectorAll('[data-car]').forEach(x=>x.hidden=box);$('#tonsLabel').textContent=box?'Weight per container':'Weight per car';$('#unitsLabel').textContent=box?'Containers':'Rail cars';f.tons.value=box?12:90;f.tons.max=box?30:130;f.commodity.value=box?'46':'28';railCar()}
+function railCar(){const f=$('#rail');f.car_type.value=D.rail_usual_car[f.commodity.value]||'38'}
+
+const others=d=>d.models.length>1?d.models.map((m,i)=>cell(m.name,usd(m.per_mile,2)+' a mile',i?'':'Used for the price above')).join(''):cell('Model',esc(d.models[0].name));
+const RESULT={
+truck:d=>`<div class="hero"><p class="mute">Predicted cost</p><div class="big">${usd(d.per_mile,2)} <small>a mile</small></div><p>${usd(d.total)} for ${num(d.miles)} miles</p></div>
+<div class="group">${cell('Likely range',`${usd(d.per_mile_low,2)} – ${usd(d.per_mile_high,2)}`,`${usd(d.total_low)} – ${usd(d.total_high)}. Held ${d.range_pct}% of real prices in testing.`)}${cell('Latest real price',usd(d.latest.per_mile,2),day(d.latest.date))}${d.year_ago?cell('Same weeks last year',usd(d.year_ago,2)):''}${others(d)}</div>
+<p class="foot">Predicted ${d.weeks_ahead} week${d.weeks_ahead>1?'s':''} past the newest data. At that distance the typical miss was ${d.typical_error_pct}%.</p>`,
+rail:(d,q)=>{const u=q.mode==='intermodal'?'container':'rail car';return `<div class="hero"><p class="mute">Predicted cost per ${u}</p><div class="big">${usd(d.per_mile,2)} <small>a mile</small></div><p>${usd(d.total)} for ${d.units>1?`${d.units} ${u}s over `:''}${num(d.miles)} miles</p></div>
+<div class="group">${cell('Likely range',`${usd(d.per_mile_low,2)} – ${usd(d.per_mile_high,2)}`,`${usd(d.total_low)} – ${usd(d.total_high)}. Held ${d.range_pct}% of real prices in testing.`)}${cell('Shipments seen between these areas',num(d.similar))}${others(d)}</div>
+${d.similar<20?'<div class="notice">There are few or no past shipments between these areas, so treat this as a rough guess.</div>':''}
+<p class="foot">At ${D.rail_years.join('–')} price levels. The typical miss was ${d.typical_error_pct}%. Railroads may hide contract prices in this data, so real contracts can differ.</p>`},
+ltl:d=>`<div class="hero"><p class="mute">Typical cheapest quote</p><div class="big">${d.total_low===d.total_high?usd(d.total_low):`${usd(d.total_low)} – ${usd(d.total_high)}`}</div><p>${usd(d.per_mile_low,2)} – ${usd(d.per_mile_high,2)} a mile over ${num(d.miles)} miles</p></div>
+<div class="group">${cell('Quotes at this weight',usd(d.by_weight.quote),esc(d.by_weight.band)+', any distance')}${cell('Quotes at this distance',usd(d.by_distance.quote),esc(d.by_distance.band)+', any weight')}</div>
+<p class="foot">Middle value of real quotes on 298 US routes, December 2026. Freight class, pickup type and discounts change the final price.</p>`};
+const LABEL={log_miles:'Distance',mode:'Container or rail car',commodity:'Goods',destination:'Destination',origin:'Origin',region:'Origin',car_type:'Equipment',lane:'Route',tons_per_unit:'Weight',owner:'Car owner',hazard:'Hazardous material',carloads:'Number of cars',week_sin:'Time of year',week_cos:'Time of year',lane_season:'Time of year',market_season:'Time of year',lane_recent:'Recent prices',origin_recent:'Recent prices',lane_latest:'Recent prices',diesel_change:'Diesel price',weeks_ahead:'How far ahead',supply:'Truck supply'};
+function accuracy(){const k=kind(),list=A[k];if(!list){$('#accuracy').innerHTML='';return}
+ const b=list[0],s=b.simple_test,sum={};for(const [n,v] of Object.entries(b.importance))sum[LABEL[n]]=(sum[LABEL[n]]||0)+v;const top=Object.entries(sum).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ $('#accuracy').innerHTML=`<h2>How accurate is it?</h2><div class="group">${list.map(m=>cell(m.name,m.test.median_error_pct.toFixed(1)+'%',`Average miss ${usd(m.test.mean_error,2)} a mile`)).join('')}${cell('Without a model',s.median_error_pct.toFixed(1)+'%',(k==='truck'?'Using the route’s average over the last eight weeks':'Using the usual price for similar shipments')+`. Average miss ${usd(s.mean_error,2)} a mile`)}</div>
+ <p class="foot">Typical miss on ${num(b.test.rows)} real prices from ${day(b.test_from)} to ${day(b.test_to)}. The tested models had not seen anything from those dates.</p>
+ <h2>What affects the price most</h2><div class="group">${top.map(([n,v])=>`<div class="cell"><span class="t">${n}<div class="bar" aria-hidden="true"><i style="width:${Math.max(2,100*v/top[0][1])}%"></i></div></span><span class="v">${Math.round(v)}%</span></div>`).join('')}</div>`}
+
+FORMS.forEach(k=>{const f=$('#'+k);f.oninput=clear;f.onsubmit=async e=>{e.preventDefault();clear();const id=asked,b=f.querySelector('.main'),q=Object.fromEntries(new FormData(f));
+ if(k==='rail'){q.hazard=f.hazard.checked;if(q.mode==='intermodal'){q.car_type='46';q.owner='T'}}
+ for(const n of ['miles','pounds','tons','carloads'])if(n in q)q[n]=+q[n];
+ b.disabled=true;try{const d=await api(k,q);if(id!==asked)return;$('#result').innerHTML=RESULT[k](d,q);$('#result').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}catch(x){if(id===asked){$('#error').textContent=x.message;$('#error').hidden=false}}finally{b.disabled=false}}});
+$('#kinds').onchange=()=>{clear();FORMS.forEach(k=>$('#'+k).hidden=k!==kind());accuracy()};
+(async()=>{try{[D,A]=await Promise.all([api('options'),api('accuracy')])}catch(x){$('#error').textContent=x.message;$('#error').hidden=false;return}
+ const t=$('#truck'),r=$('#rail'),now=new Date(),today=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ t.origin.innerHTML=opts(Object.entries(D.origin_names).sort((a,b)=>a[1].localeCompare(b[1])));truckCities();t.date.min=D.truck_last;t.date.max=D.truck_until;t.date.value=today>D.truck_until?D.truck_until:today;
+ t.origin.onchange=truckCities;t.destination.onchange=truckMiles;
+ const areas=opts(Object.entries(D.rail_areas).sort((a,b)=>a[1].localeCompare(b[1])));r.origin.innerHTML=r.destination.innerHTML=areas;r.origin.value='064';r.destination.value='160';r.date.value=today;
+ r.commodity.innerHTML=opts(Object.entries(D.rail_goods));r.car_type.innerHTML=opts(Object.entries(D.rail_cars));
+ r.origin.onchange=r.destination.onchange=railMiles;r.commodity.onchange=railCar;r.querySelectorAll('[name=mode]').forEach(x=>x.onchange=railSetup);railMiles();railSetup();
+ $('#railNote').textContent=`From federal records for ${D.rail_years.join('–')}. Predictions use those years’ price levels.`;accuracy()})();
+</script></body></html>

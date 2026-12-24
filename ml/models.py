@@ -1,0 +1,96 @@
+"""One small wrapper for each library, so training and the app treat them the same."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ml.features import columns
+
+NAMES = {"catboost": "CatBoost", "xgboost": "XGBoost"}
+SEED = 7
+
+
+class CatBoostModel:
+    suffix = "cbm"
+
+    def __init__(self, kind):
+        self.categories, self.numbers = columns(kind)
+
+    def _table(self, x):
+        return x[self.categories + self.numbers]
+
+    def fit(self, x, y, x_valid=None, y_valid=None, rounds=1200, threads=4):
+        from catboost import CatBoostRegressor
+        self.model = CatBoostRegressor(
+            iterations=rounds, learning_rate=0.12, depth=8, l2_leaf_reg=5, loss_function="RMSE",
+            cat_features=self.categories, random_seed=SEED, thread_count=threads,
+            max_ctr_complexity=1, verbose=False, allow_writing_files=False)
+        watch = None if x_valid is None else (self._table(x_valid), y_valid)
+        self.model.fit(self._table(x), y, eval_set=watch,
+                       early_stopping_rounds=60 if watch else None)
+        self.rounds = self.model.tree_count_
+        return self
+
+    def predict(self, x) -> np.ndarray:
+        return self.model.predict(self._table(x))
+
+    def importance(self):
+        return dict(zip(self.categories + self.numbers, self.model.get_feature_importance()))
+
+    def save(self, path: Path):
+        self.model.save_model(str(path))
+
+    def load(self, path: Path):
+        from catboost import CatBoostRegressor
+        self.model = CatBoostRegressor()
+        self.model.load_model(str(path))
+        return self
+
+
+class XGBoostModel:
+    suffix = "ubj"
+
+    def __init__(self, kind):
+        self.categories, self.numbers = columns(kind)
+
+    def _table(self, x):
+        table = x[self.categories + self.numbers].copy()
+        for name in self.categories:
+            table[name] = pd.Categorical(table[name], categories=self.levels[name])
+        return table
+
+    def fit(self, x, y, x_valid=None, y_valid=None, rounds=1200, threads=4):
+        import xgboost
+        self.levels = {c: sorted(x[c].unique()) for c in self.categories}
+        watch = x_valid is not None
+        self.model = xgboost.XGBRegressor(
+            n_estimators=rounds, learning_rate=0.08, max_depth=8, min_child_weight=10,
+            subsample=0.8, colsample_bytree=0.8, reg_lambda=5, tree_method="hist",
+            enable_categorical=True, random_state=SEED, n_jobs=threads,
+            early_stopping_rounds=60 if watch else None)
+        self.model.fit(self._table(x), y, verbose=False,
+                       eval_set=[(self._table(x_valid), y_valid)] if watch else None)
+        self.rounds = self.model.best_iteration + 1 if watch else rounds
+        return self
+
+    def predict(self, x) -> np.ndarray:
+        return self.model.predict(self._table(x))
+
+    def importance(self):
+        gains = 100 * self.model.feature_importances_
+        return dict(zip(self.categories + self.numbers, gains.tolist()))
+
+    def save(self, path: Path):
+        self.model.save_model(str(path))
+        path.with_suffix(".levels.json").write_text(json.dumps(self.levels))
+
+    def load(self, path: Path):
+        import xgboost
+        self.model = xgboost.XGBRegressor()
+        self.model.load_model(str(path))
+        self.levels = json.loads(path.with_suffix(".levels.json").read_text())
+        return self
+
+
+MODELS = {"catboost": CatBoostModel, "xgboost": XGBoostModel}

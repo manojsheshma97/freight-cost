@@ -52,7 +52,10 @@ class XGBoostModel:
     suffix = "ubj"
 
     def __init__(self, kind):
-        self.categories, self.numbers = columns(kind)
+        categories, self.numbers = columns(kind)
+        # The route repeats origin and destination, and its thousands of values made the
+        # saved model 172 MB.
+        self.categories = [c for c in categories if c != "lane"]
 
     def _table(self, x):
         table = x[self.categories + self.numbers].copy()
@@ -78,8 +81,8 @@ class XGBoostModel:
         return self.model.predict(self._table(x))
 
     def importance(self):
-        gains = 100 * self.model.feature_importances_
-        return dict(zip(self.categories + self.numbers, gains.tolist()))
+        gains = self.model.get_booster().get_score(importance_type="total_gain")
+        return {name: 100 * gain / sum(gains.values()) for name, gain in gains.items()}
 
     def save(self, path: Path):
         self.model.save_model(str(path))

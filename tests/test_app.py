@@ -75,3 +75,7 @@ def test_one_broken_library_does_not_stop_the_app(monkeypatch):
         def load(self, path): raise OSError("cannot start")
     monkeypatch.setitem(predict.MODELS, "xgboost", Broken)
     assert [m["library"] for m in predict.load_models("truck")] == ["catboost"]
+
+
+def test_model_files_fit_on_github():
+    assert all(f.stat().st_size < 50_000_000 for f in predict.FOLDER.iterdir())

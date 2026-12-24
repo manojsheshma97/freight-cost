@@ -21,41 +21,45 @@ The trained models are included, so this works without downloading the data.
 ## Accuracy
 Tested on dates after the ones the models learned from. "Typical miss" is the median error.
 
-| CatBoost | Tested on | Typical miss | Average miss | R² | Without a model |
-|---|---|---|---|---|---|
-| Truckload | 7,279 prices, Jan 2025 to Dec 2026 | 7.9% | $0.39 a mile | 0.93 | 8.9%, $0.44 |
-| Rail | 66,600 shipments, 2024 | 18.1% | $2.12 a mile | 0.75 | 18.4%, $2.35 |
+| Load | Model | Typical miss | Average miss | R² |
+|---|---|---|---|---|
+| Truckload | **XGBoost** | 7.7% | $0.39 a mile | 0.93 |
+| | CatBoost | 7.9% | $0.39 a mile | 0.93 |
+| | No model | 8.9% | $0.44 a mile | 0.90 |
+| Rail | **XGBoost** | 17.2% | $2.00 a mile | 0.78 |
+| | CatBoost | 18.1% | $2.11 a mile | 0.75 |
+| | No model | 18.4% | $2.35 a mile | 0.66 |
 
-"Without a model" is the route's average over the last eight weeks (truckload), or the usual price for similar shipments (rail).
+Tested on 7,279 truck prices (January 2025 to December 2026) and 66,600 rail shipments (2024). The app uses XGBoost and shows CatBoost beside it.
+
+"No model" is the route's average over the last eight weeks (truckload), or the usual price for similar shipments (rail).
 
 Truckload by how far ahead:
 
-| Weeks ahead | Model | Without a model |
-|---|---|---|
-| 1 to 4 | 5.1% | 4.7% |
-| 5 to 13 | 7.1% | 8.6% |
-| 14 to 26 | 9.7% | 10.7% |
+| Weeks ahead | XGBoost | CatBoost | No model |
+|---|---|---|---|
+| 1 to 4 | 4.9% | 5.1% | 4.7% |
+| 5 to 13 | 7.2% | 7.1% | 8.6% |
+| 14 to 26 | 9.6% | 9.7% | 10.7% |
 
 ## Limits
 - Truck prices are for refrigerated trailers carrying produce, to ten cities. The data has no dry van or flatbed prices and no weight.
 - For the next four weeks, the route's recent average is about as good as the model.
 - Rail prices are at 2021 to 2024 levels. Railroads may mask contract prices in the public file.
-- The likely range aims to hold 80% of prices. In testing it held 75% for trucks and 79% for rail.
+- The likely range aims to hold 80% of prices. In testing it held 75% for trucks and 78% for rail.
 - No free LTL shipment data exists, so LTL is not predicted.
-- XGBoost training code is included, but no XGBoost model has been trained yet: see below.
 
 ## Train again with newer data
 ```bash
-.venv/bin/python -m ml.download               # about 40 seconds
-.venv/bin/python -m ml.train truck catboost   # about 45 seconds
-.venv/bin/python -m ml.train rail catboost    # about 90 seconds
-.venv/bin/python -m ml.export                 # always run last
+./python.sh -m ml.download               # about 40 seconds
+./python.sh -m ml.train truck xgboost    # then truck catboost, rail xgboost, rail catboost
+./python.sh -m ml.export                 # always run last
 ```
-Use `xgboost` in place of `catboost` to train the other library. The app compares every model it finds and uses the one that did best on the tuning dates. On a Mac, XGBoost needs the OpenMP library (`libomp`).
+Each training run takes 15 to 90 seconds. The app uses the model that did best on the tuning dates. `python.sh` lets XGBoost find its OpenMP library on a Mac.
 
 ## Test it
 ```bash
-.venv/bin/python -m pytest -q
+./python.sh -m pytest -q
 ```
 
 ## Sources

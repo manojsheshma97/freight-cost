@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ml.features import clean_truck, read_rail
+from ml.features import WEEKS_NEEDED, clean_truck, read_rail
 
 ROOT = Path(__file__).resolve().parent.parent
 CAR_TYPES = {
@@ -44,10 +44,9 @@ def main() -> None:
     truck = clean_truck(pd.read_csv(ROOT / "data/truck.csv.gz"))
     diesel = pd.read_csv(ROOT / "data/diesel.csv.gz", parse_dates=["date"]).dropna()
     last = truck["date"].max()
-    # The features look back at most 55 weeks before a date, plus one year for the season.
-    recent = truck[truck["date"] >= last - pd.Timedelta(weeks=125)]
+    recent = truck[truck["date"] >= last - pd.Timedelta(weeks=WEEKS_NEEDED)]
     recent.round(4).to_csv(ROOT / "models/truck_history.csv.gz", index=False)
-    diesel[diesel["date"] >= last - pd.Timedelta(weeks=125)].to_csv(
+    diesel[diesel["date"] >= last - pd.Timedelta(weeks=WEEKS_NEEDED)].to_csv(
         ROOT / "models/diesel_history.csv.gz", index=False)
 
     # Offer only lanes with prices in the last year and enough of them to learn from.
@@ -93,7 +92,7 @@ def main() -> None:
                  "route and week are averaged into one."),
         describe(raw_rail, len(rail), "waybilldate", "freightrevenue", site + "xve5-xb56", "xve5-xb56",
                  "Federal rail waybill sample",
-                 "Two fixed days from every month. Trips under 50 miles and the outer 0.1% of prices "
+                 "Eight fixed days from every month. Trips under 50 miles and the outer 0.1% of prices "
                  "per mile are dropped."),
         describe(raw_diesel, len(diesel), "date", "diesel_price", site + "x88w-atzp", "x88w-atzp",
                  "US diesel prices", "Weeks without a price are dropped."),

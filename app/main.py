@@ -57,7 +57,7 @@ def developer_page():
 
 
 @app.get("/static/{name}")
-def shared_file(name: Literal["style.css", "shared.js"]):
+def shared_file(name: Literal["style.css", "shared.js", "architecture.svg", "architecture-phone.svg"]):
     return FileResponse(STATIC / name, headers={"Cache-Control": "no-cache"})
 
 

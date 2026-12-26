@@ -1,4 +1,5 @@
 import io
+import math
 from datetime import date, timedelta
 
 import numpy as np
@@ -107,6 +108,17 @@ def test_bad_rail_requests_are_refused(change):
     assert client.post("/api/rail", json={**RAIL, **change}).status_code == 422
 
 
+def test_rail_error_and_range_depend_on_past_shipments():
+    many = client.post("/api/rail", json=RAIL).json()
+    few = client.post("/api/rail", json={**RAIL, "origin": "003", "destination": "012", "miles": 440}).json()
+    assert few["similar"] < 20 and not few["covered"] and many["covered"]
+    assert few["typical_error_pct"] > many["typical_error_pct"]
+    ranges = predict.RAIL[0]["report"]["ranges"]
+    for d, group in ((few, "Under 20 past shipments"), (many, "intermodal, 500 or more past shipments")):
+        low, high = ranges[group]
+        assert d["total_high"] / d["total_low"] == pytest.approx(math.exp(high - low), rel=0.01)
+
+
 def test_ltl_bands_at_their_edges():
     d = client.post("/api/ltl", json={"miles": 300, "pounds": 149}).json()
     assert d["by_weight"] == {"band": "Under 150 lb", "quote": 440}
@@ -121,7 +133,7 @@ def test_developer_report_and_health():
         assert models[0]["tune"]["mean_error"] == min(m["tune"]["mean_error"] for m in models)
         for m in models:
             assert m["test"]["mean_error"] < m["simple_test"]["mean_error"]
-    assert len(d["data"]) == 3 and d["experiments"] and d["files"]
+    assert len(d["data"]) == 3 and d["experiments"]["truck"] and d["experiments"]["rail"] and d["files"]
     assert client.get("/api/health").json()["missing_models"] == []
 
 

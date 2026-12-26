@@ -1,0 +1,80 @@
+[
+ {
+  "group": "model",
+  "name": "No model",
+  "mean_error": 0.4169666158946632,
+  "median_error_pct": 8.40711133598195
+ },
+ {
+  "group": "model",
+  "name": "Linear",
+  "mean_error": 0.4212246163360945,
+  "median_error_pct": 8.96034392535519
+ },
+ {
+  "group": "model",
+  "name": "Neural network",
+  "mean_error": 0.4019831270795384,
+  "median_error_pct": 8.41326730494086
+ },
+ {
+  "group": "model",
+  "name": "Extra trees",
+  "mean_error": 0.37207344882286664,
+  "median_error_pct": 7.688832055482932
+ },
+ {
+  "group": "model",
+  "name": "LightGBM",
+  "mean_error": 0.3708714734406742,
+  "median_error_pct": 7.65042799382538
+ },
+ {
+  "group": "model",
+  "name": "CatBoost",
+  "mean_error": 0.3731197063707753,
+  "median_error_pct": 7.599751993437385
+ },
+ {
+  "group": "step",
+  "name": "First version",
+  "mean_error": 0.3881715208884344,
+  "median_error_pct": 8.123238443580986
+ },
+ {
+  "group": "step",
+  "name": "Learn from absolute errors",
+  "mean_error": 0.3769811521305067,
+  "median_error_pct": 7.716383131826343
+ },
+ {
+  "group": "step",
+  "name": "Add market direction",
+  "mean_error": 0.3745981957247918,
+  "median_error_pct": 7.711790049605376
+ },
+ {
+  "group": "step",
+  "name": "Add usual change by season",
+  "mean_error": 0.3662744530033528,
+  "median_error_pct": 7.5634898341678225
+ },
+ {
+  "group": "step",
+  "name": "Learn more slowly",
+  "mean_error": 0.3633551589516457,
+  "median_error_pct": 7.442699253273216
+ },
+ {
+  "group": "model",
+  "name": "XGBoost",
+  "mean_error": 0.3617517528264975,
+  "median_error_pct": 7.450931640696716
+ },
+ {
+  "group": "paper",
+  "name": "XGBoost and CatBoost averaged",
+  "mean_error": 0.3631980725414198,
+  "median_error_pct": 7.40510387026052
+ }
+]

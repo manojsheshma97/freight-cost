@@ -14,9 +14,11 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 SITE = "https://agtransport.usda.gov/resource"
 PAGE = 50000
 RAIL_YEARS = range(2021, 2025)
-# The rail file has about 6,000 records a day. Two fixed days from every month give
-# an even, repeatable sample without downloading eight million rows.
-RAIL_DAYS = (10, 24)
+# The rail file has about 6,000 records a day. Eight fixed days from every month give an even,
+# repeatable sample without downloading eight million rows. Going from two days to eight cut the
+# average miss, see ml/compare.py. Scores use only the first two, so versions stay comparable.
+RAIL_DAYS = (3, 7, 10, 14, 17, 21, 24, 28)
+SCORED_RAIL_DAYS = (10, 24)
 RAIL_COLUMNS = [
     "waybilldate", "numberofcarloads", "carownershipcatcode", "stbcartype",
     "tofc_cofcservicecode", "numoftofc_cofc", "hazardbulkboxcar", "stcc2",

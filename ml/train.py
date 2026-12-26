@@ -12,9 +12,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ml.features import (MAX_WEEKS_AHEAD, TruckHistory, clean_truck, distance_curve,
-                         rail_features, read_rail)
-from ml.models import MODELS, SEED
+from ml.download import SCORED_RAIL_DAYS
+from ml.features import (HISTORY, MAX_WEEKS_AHEAD, TruckHistory, clean_truck, distance_curve,
+                         history_group, rail_features, read_rail)
+from ml.models import MODELS, SEED, recent_weight
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, OUT = ROOT / "data", ROOT / "models"
@@ -51,7 +52,8 @@ def past_years(kind, library, x, rows, y, first_copy, until, rounds, threads):
     misses, weeks, by_year = [], [], {}
     for now in range(first, first + 6):
         old, pick = year < now, (year == now) & first_copy
-        model = MODELS[library](kind).fit(x[old], y[old], rounds=rounds, threads=threads)
+        model = MODELS[library](kind).fit(x[old], y[old], rounds=rounds, threads=threads,
+                                          weight=recent_weight(kind, rows["date"][old]))
         guess = model.predict(x[pick])
         base = x["base"].to_numpy()[pick]
         misses.append(y[pick] - guess)
@@ -118,7 +120,7 @@ def load_rail(split: str):
     by_car = log_price.groupby([early["car_type"], band(early)]).median().rename("b")
     joined = rows.assign(band=band(rows)).join(by_lane, on=lane).join(by_car, on=["car_type", "band"])
     simple = joined["a"].fillna(joined["b"]).fillna(log_price.median())
-    return x, rows, simple.to_numpy(), None, np.full(len(x), True)
+    return x, rows, simple.to_numpy(), None, rows["date"].dt.day.isin(SCORED_RAIL_DAYS).to_numpy()
 
 
 def main() -> None:
@@ -140,7 +142,8 @@ def main() -> None:
     test = (date >= test_from).to_numpy() & first_copy
 
     model = MODELS[args.library](args.kind).fit(
-        x[learn], y[learn], x[tune], y[tune], threads=args.threads)
+        x[learn], y[learn], x[tune], y[tune], threads=args.threads,
+        weight=recent_weight(args.kind, date[learn]))
     log_guess = model.predict(x) + base
     guess = np.exp(log_guess)
 
@@ -155,16 +158,21 @@ def main() -> None:
         band = [f"{a}-{b}" for w in weeks for a, b in WEEK_BANDS if a <= w <= b]
         limits = np.array([ranges[name] for name in band])
     else:
-        ranges = {m: np.quantile(miss[tune & (rows["mode"] == m).to_numpy()],
-                                 [0.1, 0.9]).tolist() for m in ["carload", "intermodal"]}
-        limits = np.array([ranges[m] for m in rows["mode"]])
+        # Areas with little history get their own range. Each year counts only the
+        # shipments from the years before it.
+        group = np.empty(len(rows), dtype=object)
+        for pick, first in ((tune, tune_from), (test, test_from)):
+            count = rows["lane"][pick].map(rows["lane"][(date < first).to_numpy()].value_counts()).fillna(0)
+            group[pick] = [history_group(m, c) for m, c in zip(rows["mode"][pick], count)]
+        ranges = {g: np.quantile(miss[tune & (group == g)], [0.1, 0.9]).tolist() for g in HISTORY}
+        limits = np.array([ranges.get(g, (np.nan, np.nan)) for g in group])
     covered = ((miss >= limits[:, 0]) & (miss <= limits[:, 1]))[test].mean()
 
     result = {
         "kind": args.kind, "library": args.library, "rounds": int(model.rounds),
         "tune_from": tune_from, "test_from": test_from,
-        "test_to": str(date.max().date()), "learn_rows": int((learn & first_copy).sum()),
-        "all_rows": int(first_copy.sum()), "trained_on": str(Date.today()),
+        "test_to": str(date.max().date()), "learn_rows": int((learn & (first_copy if args.kind == "truck" else True)).sum()),
+        "all_rows": int(first_copy.sum() if args.kind == "truck" else len(rows)), "trained_on": str(Date.today()),
         "versions": {"python": platform.python_version(), args.library: version(args.library)},
         "settings": model.settings(),
         "tune": scores(actual[tune], guess[tune]),
@@ -184,6 +192,8 @@ def main() -> None:
         result["by_year"] = by_year
         result["curve"] = [float(v) for v in curve]
     else:
+        result["by_history"] = {g: summary(actual[pick], guess[pick], np.exp(simple[pick]))
+                                for g in HISTORY for pick in [test & (group == g)]}
         result["by_mode"] = {
             mode: {"model": scores(actual[pick], guess[pick]),
                    "simple": scores(actual[pick], np.exp(simple[pick]))}
@@ -204,7 +214,8 @@ def main() -> None:
         DATA / f"proof_{args.kind}_{args.library}.csv", index=False)
 
     # The app's copy learns from every date, with the number of rounds chosen above.
-    final = MODELS[args.library](args.kind).fit(x, y, rounds=result["rounds"], threads=args.threads)
+    final = MODELS[args.library](args.kind).fit(x, y, rounds=result["rounds"], threads=args.threads,
+                                              weight=recent_weight(args.kind, date))
     final.save(OUT / f"{args.kind}_{args.library}.{final.suffix}")
     (OUT / f"{args.kind}_{args.library}.json").write_text(json.dumps(result, indent=1))
     for name in ("tune", "simple_tune", "test", "simple_test"):

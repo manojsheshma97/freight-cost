@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from app import places
-from ml.features import MAX_WEEKS_AHEAD, TruckHistory, distance_curve, rail_features
+from ml.features import MAX_WEEKS_AHEAD, LITTLE_HISTORY, TruckHistory, distance_curve, history_group, rail_features
 from ml.geo import blend, gap_group, nearby, own_route
 from ml.models import MODELS, NAMES
 
@@ -210,11 +210,13 @@ def rail(origin: str, destination: str, day: Date, mode: str, commodity: str, ca
     x = rail_features(row)
     values = [float(m["model"].predict(x)[0]) for m in RAIL]
     report = RAIL[0]["report"]
+    similar = known[1] if known else 0
+    group = history_group(mode, similar)
     return {
-        **money_range(values[0], report["ranges"][mode], miles, carloads),
+        **money_range(values[0], report["ranges"][group], miles, carloads),
         "miles": miles, "units": carloads, "models": compare(RAIL, values),
-        "typical_error_pct": round(report["by_mode"][mode]["model"]["median_error_pct"]),
-        "similar": known[1] if known else 0,
+        "typical_error_pct": round(report["by_history"][group]["model"]["median_error_pct"]),
+        "similar": similar, "covered": similar >= LITTLE_HISTORY,
     }
 
 
@@ -275,7 +277,7 @@ def developer() -> dict:
     """Everything the Developer page shows, straight from the training reports."""
     read = lambda name: json.loads((FOLDER / name).read_text())
     return {"health": health(), "files": files(), "data": read("data.json"),
-            "experiments": read("experiments.json"), "uncovered": UNCOVERED, "equipment": EQUIPMENT,
+            "experiments": {kind: read(f"experiments_{kind}.json") for kind in ("truck", "rail")}, "uncovered": UNCOVERED, "equipment": EQUIPMENT,
             "origin_names": ORIGIN_NAMES,
             "models": {kind: [{"name": NAMES[m["library"]], **m["report"]} for m in models]
                        for kind, models in (("truck", TRUCK), ("rail", RAIL))}}

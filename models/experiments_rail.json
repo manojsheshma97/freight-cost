@@ -1,0 +1,62 @@
+[
+ {
+  "group": "model",
+  "name": "No model",
+  "mean_error": 2.142614938404184,
+  "median_error_pct": 16.379685254209218
+ },
+ {
+  "group": "model",
+  "name": "Linear",
+  "mean_error": 2.8765776459373424,
+  "median_error_pct": 25.563305743093128
+ },
+ {
+  "group": "model",
+  "name": "Neural network",
+  "mean_error": 2.4765555011313802,
+  "median_error_pct": 21.531764397673065
+ },
+ {
+  "group": "model",
+  "name": "Extra trees",
+  "mean_error": 1.860827000931872,
+  "median_error_pct": 15.137772740537375
+ },
+ {
+  "group": "model",
+  "name": "LightGBM",
+  "mean_error": 1.7697357321929013,
+  "median_error_pct": 14.794333214093086
+ },
+ {
+  "group": "model",
+  "name": "CatBoost",
+  "mean_error": 1.9538209454391005,
+  "median_error_pct": 16.524777220687515
+ },
+ {
+  "group": "step",
+  "name": "2 days a month",
+  "mean_error": 1.8961717039061394,
+  "median_error_pct": 15.697511613136614
+ },
+ {
+  "group": "step",
+  "name": "4 days a month",
+  "mean_error": 1.822563311522636,
+  "median_error_pct": 15.068985100628407
+ },
+ {
+  "group": "model",
+  "name": "XGBoost",
+  "mean_error": 1.7396865092666836,
+  "median_error_pct": 14.604834146378726
+ },
+ {
+  "group": "paper",
+  "name": "XGBoost and CatBoost averaged",
+  "mean_error": 1.8098238710262278,
+  "median_error_pct": 15.271012607492068
+ }
+]

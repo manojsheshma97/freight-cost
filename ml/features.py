@@ -5,12 +5,15 @@ import numpy as np
 import pandas as pd
 
 MAX_WEEKS_AHEAD = 26
+SEASON_YEARS = 5
+# How far back the inputs look: five years, plus the forecast and the eight weeks before it.
+WEEKS_NEEDED = 52 * SEASON_YEARS + MAX_WEEKS_AHEAD + 12
 
 TRUCK_CATEGORIES = ["origin", "destination", "region"]
 TRUCK_NUMBERS = [
     "log_miles", "week_sin", "week_cos", "weeks_ahead", "lane_recent", "origin_recent",
     "lane_latest", "lane_season", "market_season", "diesel_change", "supply",
-    "market_month", "market_half_year",
+    "market_month", "market_half_year", "lane_usual_change", "origin_usual_change", "market_usual_change",
 ]
 RAIL_CATEGORIES = ["lane", "origin", "destination", "car_type", "commodity", "owner", "mode", "hazard"]
 RAIL_NUMBERS = ["log_miles", "carloads", "tons_per_unit", "week_sin", "week_cos"]
@@ -89,6 +92,15 @@ class TruckHistory:
         self.diesel = WindowMean(np.full(len(diesel), "all"), day_number(diesel["date"]),
                                  np.log(diesel["diesel_price"].to_numpy()))
 
+    @staticmethod
+    def usual_change(table: WindowMean, keys, day: np.ndarray, cutoff: np.ndarray) -> np.ndarray:
+        """How much prices moved between these two times of year, averaged over past years."""
+        years = [table.mean(keys, day - 364 * y - 21, day - 364 * y + 21)
+                 - table.mean(keys, cutoff - 364 * y - 55, cutoff - 364 * y)
+                 for y in range(1, SEASON_YEARS + 1)]
+        # Series.mean skips years without prices and gives NaN when there are none.
+        return pd.DataFrame(years).mean().to_numpy()
+
     def features(self, rows: pd.DataFrame, weeks_ahead: np.ndarray, newest=None) -> pd.DataFrame:
         """rows needs date, origin, destination, region and distance. Uses prices up to
         weeks_ahead before each date, or up to the date newest when it is given."""
@@ -115,6 +127,9 @@ class TruckHistory:
         # Which way the whole market is moving, over a short and a longer span.
         out["market_month"] = recent(self.market, every, 14) - market
         out["market_half_year"] = market - recent(self.market, every, 182)
+        for name, table, keys in (("lane", self.lane, lane), ("origin", self.origin, origin),
+                                  ("market", self.market, every)):
+            out[f"{name}_usual_change"] = self.usual_change(table, keys, day, cutoff)
         # The model predicts the change from the lane's own recent price, so it can follow
         # prices that are higher than anything in its training years.
         level = (out["lane_recent"].fillna(out["origin_recent"]).fillna(0)).to_numpy()
@@ -148,6 +163,20 @@ def clean_rail(raw: pd.DataFrame) -> pd.DataFrame:
     out = out[out["miles"] >= 50]
     low, high = out["rpm"].quantile([0.001, 0.999])
     return out[out["rpm"].between(low, high)].sort_values("date", ignore_index=True)
+
+
+# Rail errors and ranges are kept apart by how much history a pair of areas has. Few containers
+# move between areas with little history, so that group holds containers and rail cars together.
+LITTLE_HISTORY = 20
+HISTORY = ["Under 20 past shipments"] + [
+    f"{mode}, {many}" for mode in ("carload", "intermodal")
+    for many in ("20 to 499 past shipments", "500 or more past shipments")]
+
+
+def history_group(mode: str, count: float) -> str:
+    if count < LITTLE_HISTORY:
+        return HISTORY[0]
+    return f"{mode}, {'20 to 499' if count < 500 else '500 or more'} past shipments"
 
 
 def rail_features(rows: pd.DataFrame) -> pd.DataFrame:

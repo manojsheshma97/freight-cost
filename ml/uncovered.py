@@ -11,7 +11,7 @@ import pandas as pd
 
 from ml.features import TruckHistory, clean_truck, distance_curve
 from ml.geo import GAPS, ORIGIN_MILES, blend, centres, gap_group, nearby
-from ml.models import MODELS, SEED
+from ml.models import MODELS, SEED, recent_weight
 from ml.train import DATA, OUT, SPLITS, load_truck, scores
 
 TEST_FROM = SPLITS["truck"][1]
@@ -26,7 +26,8 @@ def period(first: str, last: str, count: int) -> list:
     old = (rows["date"] < first).to_numpy()
     report = json.loads((OUT / "truck_xgboost.json").read_text())
     model = MODELS["xgboost"]("truck").fit(
-        x[old], np.log(rows["rpm"].to_numpy()[old]) - simple[old], rounds=report["rounds"], threads=2)
+        x[old], np.log(rows["rpm"].to_numpy()[old]) - simple[old], rounds=report["rounds"], threads=4,
+        weight=recent_weight("truck", rows["date"][old]))
     truck = clean_truck(pd.read_csv(DATA / "truck.csv.gz"))
     diesel = pd.read_csv(DATA / "diesel.csv.gz", parse_dates=["date"]).dropna()
     history = TruckHistory(truck, diesel, curve)

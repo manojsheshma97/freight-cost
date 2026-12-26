@@ -4,7 +4,7 @@ Predicts US freight cost per mile. FastAPI, CatBoost, XGBoost and two HTML pages
 
 ## Commands
 ```bash
-./start.sh --no-open                     # http://127.0.0.1:8780
+./start.sh --no-open                     # http://127.0.0.1:8780; ./stop.sh also stops training
 ./python.sh -m pytest -q                 # tests, no network
 ./python.sh -m ml.train truck xgboost    # truck|rail, catboost|xgboost; then ml.uncovered, then ml.export
 ```
@@ -15,7 +15,7 @@ Predicts US freight cost per mile. FastAPI, CatBoost, XGBoost and two HTML pages
 - `ml/models.py`: one wrapper per library; `ml/train.py`: training, testing, reports in `models/*.json`
 - `ml/export.py`: lookup files the app needs in `models/`
 - `ml/geo.py`: distances and prices for places without their own route; `ml/uncovered.py` tests them
-- `ml/compare.py`: versions tried, scored on past years; `ml/places.py`: builds the city and ZIP list
+- `ml/compare.py`: every kind of model and each improvement, scored on past years; `docs/draw_architecture.py`: draws `static/architecture*.svg`; `ml/places.py`: builds the city and ZIP list
 - `app/places.py`: place search, all local
 - `app/live.py`: live quotes from Warp, shown beside the estimate only. Tests must not call it for real
 - `app/predict.py`: loads models and prices requests; `app/main.py`: API

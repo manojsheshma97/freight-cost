@@ -23,7 +23,7 @@
 </div>
 
 <div data-kind="ltl" hidden><div class="group">
-<label class="cell"><span>Weight</span><input id="pounds" type="number" inputmode="numeric" min="1" max="20000" placeholder="500"><span class="unit">lb</span></label></div>
+<label class="cell"><span>Weight</span><input id="pounds" type="number" inputmode="numeric" min="1" max="20000" value="500"><span class="unit">lb</span></label></div>
 <p class="foot">Less than truckload: your goods share a truck. There is no free shipment data to learn from, so this shows typical real quotes, not a prediction.</p></div>
 
 <div data-kind="rail" hidden>
@@ -70,9 +70,10 @@ function showTrip(){if(!trip)return;const rail=kind()==='rail';$('#miles').value
  $('#tripNote').innerHTML=(rail?`Priced as ${esc(D.rail_areas[trip.rail_from])} to ${esc(D.rail_areas[trip.rail_to])}, the nearest rail areas.`:'Estimated road distance. You can change it.')+` <a class="map" href="${esc(trip.map)}" target="_blank" rel="noopener">Check in Google Maps</a>`}
 function railSetup(){const box=mode()==='intermodal';document.querySelectorAll('[data-car]').forEach(x=>x.hidden=box);$('#tonsLabel').textContent=box?'Weight per container':'Weight per car';$('#unitsLabel').textContent=box?'Containers':'Rail cars';$('#tons').value=box?12:90;$('#commodity').value=box?'46':'28';railCar()}
 function railCar(){$('#carType').value=D.rail_usual_car[$('#commodity').value]||'38'}
+const past=n=>n===0?'No past shipments between these areas in our sample':n===1?'Only 1 past shipment between these areas in our sample':`${num(n)} past shipments between these areas in our sample`;
 
 function hero(d,title,unit){const at=100*(d.per_mile-d.per_mile_low)/(d.per_mile_high-d.per_mile_low||1);
- return `<div class="top"><span class="mute">${title}</span>${d.covered===undefined?'':d.covered?'<span class="pill">Based on this route’s real prices</span>':'<span class="pill warn">Rough estimate</span>'}</div>
+ return `<div class="top"><span class="mute">${title}</span>${d.covered===undefined?'':d.covered?`<span class="pill">Based on ${kind()==='rail'?'these areas’ real shipments':'this route’s real prices'}</span>`:'<span class="pill warn">Rough estimate</span>'}</div>
  <div class="big">${usd(d.total)}</div><p>${usd(d.per_mile,2)} a mile ${unit}</p>
  <div class="range" aria-hidden="true"><i style="left:${at}%"></i></div>
  <div class="ends"><span>${usd(d.total_low)}<span class="sub">Low, ${usd(d.per_mile_low,2)} a mile</span></span><span>${usd(d.total_high)}<span class="sub">High, ${usd(d.per_mile_high,2)} a mile</span></span></div>`}
@@ -93,19 +94,18 @@ truck(d){const names=Object.fromEntries(d.by_equipment.map(e=>[e.id,e.name.toLow
  <details class="pad" style="padding-block:4px"><summary>Show the prices</summary><table><thead><tr><th>Week</th><th>Price per mile</th></tr></thead><tbody>${n.prices.map(([w,p])=>`<tr><th>${day(w)}</th><td>${usd(p,2)}</td></tr>`).join('')}</tbody></table></details></div>
  <p class="foot">The link opens the raw government data. Where a week lists several crops, average their <code>rpm</code> values first.</p>`:''}`},
 rail(d,q){const u=q.mode==='intermodal'?'container':'rail car';return `<div class="hero">${hero(d,d.units>1?`Estimated cost for ${d.units} ${u}s`:`Estimated cost per ${u}`,`for ${num(d.miles)} rail miles`)}</div>
- ${d.similar<20?'<div class="notice">There are few or no past shipments between these areas, so treat this as a rough guess.</div>':''}
- <p class="foot">Based on ${num(d.similar)} past shipments between these areas. At ${D.rail_years.join('–')} price levels. Half of our test estimates were within ${d.typical_error_pct}% of the real price. Railroads may hide contract prices in this data, so real contracts can differ.</p>`},
+ <p class="foot">${past(d.similar)}. At ${D.rail_years.join('–')} price levels. For areas with ${d.covered?'this much':'this little'} history, half of our test estimates were within ${d.typical_error_pct}% of the real price. Railroads may hide contract prices in this data, so real contracts can differ.</p>`},
 ltl:d=>`<div class="hero"><p class="mute">Typical cheapest quote</p><div class="big">${d.total_low===d.total_high?usd(d.total_low):`${usd(d.total_low)} – ${usd(d.total_high)}`}</div><p>${usd(d.per_mile_low,2)} – ${usd(d.per_mile_high,2)} a mile over ${num(d.miles)} miles</p></div>
 <div class="group">${cell('Quotes at this weight',usd(d.by_weight.quote),esc(d.by_weight.band)+', any distance')}${cell('Quotes at this distance',usd(d.by_distance.quote),esc(d.by_distance.band)+', any weight')}</div>
 <p class="foot">Middle value of real quotes on 298 US routes, December 2026. Freight class, pickup type and discounts change the final price.</p>`};
 
-async function showLive(d,q,id){const van=d.by_equipment.find(e=>e.id==='van'),dat=D.equipment.types.van;let rows,note;
+async function showLive(d,q,id){const van=d.by_equipment.find(e=>e.id==='van');let rows,note;
  try{const l=await api('live?'+new URLSearchParams({start:q.start,end:q.end,date:q.date}));if(id!==asked)return;
   rows=cell('Live dry van quote',`${usd(l.total)}<span class="sub">${usd(l.total/d.miles,2)} a mile</span>`,`From Warp for pickup on ${day(l.date)}${l.firm?', firm price':''}`)+cell('This app’s dry van estimate',`${usd(van.total)}<span class="sub">${usd(van.per_mile,2)} a mile</span>`,`The live quote is ${versus(l.total,van.total).toLowerCase()}`);
   note=`<div class="cell"><a class="map" href="${esc(l.link)}" target="_blank" rel="noopener">See this quote at Warp</a></div>`;
   $('#live').dataset.foot=`Warp is one freight broker, so other companies will quote differently, and pickups at short notice can cost more. It only quotes dry vans, here for a full truck from ZIP ${esc(l.from_zip)} to ${esc(l.to_zip)}. This app’s dry van price is scaled from refrigerated prices and is less certain.`}
  catch(x){if(id!==asked)return;rows=cell('Live dry van quote','Not available',esc(x.message));note='';$('#live').dataset.foot='Warp is a freight broker with free live quotes.'}
- $('#live').innerHTML=`<div class="group">${rows}${cell(`DAT national average, ${esc(dat.name.toLowerCase())}`,usd(dat.per_mile,2)+' a mile',`${esc(D.equipment.month)}, not live. Short trips cost more a mile.`)}${note}</div><p class="foot">${$('#live').dataset.foot}</p>`}
+ $('#live').innerHTML=`<div class="group">${rows}${note}</div><p class="foot">${$('#live').dataset.foot}</p>`}
 
 function ask(){const k=kind(),miles=+$('#miles').value;
  if(!chosen.start||!chosen.end)throw Error('Choose a place from the list for both From and To.');

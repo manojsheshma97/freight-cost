@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import places, predict
+from app import live, places, predict
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Freight Cost")
@@ -77,6 +77,14 @@ def trip(start: str, end: str):
         return predict.trip(start, end)
     except predict.BadRequest as error:
         raise HTTPException(422, str(error))
+
+
+@app.get("/api/live")
+def live_quote(start: str, end: str, date: Date):
+    try:
+        return live.quote(start, end, date)
+    except live.NoQuote as error:
+        raise HTTPException(503, str(error))
 
 
 @app.get("/api/developer")

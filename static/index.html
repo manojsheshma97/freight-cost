@@ -41,7 +41,7 @@
 
 <p class="err" id="error" role="alert" hidden></p>
 <section id="result" aria-live="polite"></section>
-<p class="foot" style="margin-top:32px">Sources: <a href="https://agtransport.usda.gov/d/acar-e3r8">USDA truck rates</a>, <a href="https://agtransport.usda.gov/d/xve5-xb56">federal rail waybill sample</a>, <a href="https://agtransport.usda.gov/d/x88w-atzp">diesel prices</a>, <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">US Census places</a>, <span id="equipmentSource"></span>and LTL quotes from <a href="https://transportli.com/ltl-freight/what-is-ltl-freight/">Transportli</a> (CC BY 4.0). Estimates only, not quotes.</p>
+<p class="foot" style="margin-top:32px">Sources: <a href="https://agtransport.usda.gov/d/acar-e3r8">USDA truck rates</a>, <a href="https://agtransport.usda.gov/d/xve5-xb56">federal rail waybill sample</a>, <a href="https://agtransport.usda.gov/d/x88w-atzp">diesel prices</a>, <a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html">US Census places</a>, <span id="equipmentSource"></span>live quotes from <a href="https://www.wearewarp.com/freight-api">Warp</a>, and LTL quotes from <a href="https://transportli.com/ltl-freight/what-is-ltl-freight/">Transportli</a> (CC BY 4.0). Estimates only, not quotes.</p>
 </main><script src="/static/shared.js"></script><script>
 const kind=()=>$('[name=kind]:checked').value,mode=()=>$('[name=mode]:checked').value;
 const opts=list=>list.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
@@ -81,9 +81,9 @@ const RESULT={
 truck(d){const names=Object.fromEntries(d.by_equipment.map(e=>[e.id,e.name.toLowerCase()])),n=d.no_model;
  let h=`<div class="hero">${hero(d,`Estimated cost, ${names[d.equipment]}`,`for ${num(d.miles)} miles`)}</div>
  <p class="foot">${d.covered?`Half of our test estimates this far ahead were within ${d.typical_error_pct}% of the real price.`:`Half of our test estimates with the nearest priced route ${d.gap.toLowerCase()} away were within ${d.typical_error_pct}% of the real price. The test used farm areas and big cities, so other places may be further off.`}${d.equipment==='reefer'?'':` The ${names[d.equipment]} price is the refrigerated price scaled by national averages. It has not been tested on real routes.`}</p>
- <h2>By equipment</h2><div class="group">${d.by_equipment.map(e=>cell(e.name+(e.id===d.equipment?' <span class="sub">Your choice</span>':''),`${usd(e.total)}<span class="sub">${usd(e.per_mile,2)} a mile</span>`)).join('')}</div>`;
- if(!d.covered)return h+`<h2>What this is based on</h2><div class="notice">There are no real prices for this exact trip. The estimate uses the nearest priced routes, and closer ones count more.</div>
- <div class="group">${d.nearest.map(r=>cell(esc(r.route),usd(r.latest,2),`Starts ${num(r.from_start)} miles and ends ${num(r.from_end)} miles from your places`)).join('')}</div><p class="foot">Latest refrigerated price per mile on each route.</p>`;
+ <h2>Compared with a live quote</h2><div id="live"><div class="group">${cell('Live dry van quote','<span role="status">Asking Warp…</span>')}</div></div>`;
+ if(!d.covered)return h+`<details><summary>How this was estimated</summary><p class="mute">There are no real prices for this exact trip. The estimate uses the nearest priced routes, and closer ones count more. These are the latest refrigerated prices per mile on the top three.</p>
+ <div class="group">${d.nearest.map(r=>cell(esc(r.route),usd(r.latest,2),`Starts ${num(r.from_start)} miles and ends ${num(r.from_end)} miles from your places`)).join('')}</div></details>`;
  return h+`<h2>Compared with real prices</h2><div class="group">
  ${cell('Against the latest price',versus(d.route_per_mile,d.latest.per_mile),`${usd(d.latest.per_mile,2)} a mile on ${day(d.latest.date)}`)}${d.year_ago?cell('Against this time last year',versus(d.route_per_mile,d.year_ago),`${usd(d.year_ago,2)} a mile`):''}
  <div class="pad"><p class="sub">Refrigerated price per mile, with this estimate and its likely range at the end</p><div class="chart" id="history"></div></div></div>
@@ -99,6 +99,14 @@ ltl:d=>`<div class="hero"><p class="mute">Typical cheapest quote</p><div class="
 <div class="group">${cell('Quotes at this weight',usd(d.by_weight.quote),esc(d.by_weight.band)+', any distance')}${cell('Quotes at this distance',usd(d.by_distance.quote),esc(d.by_distance.band)+', any weight')}</div>
 <p class="foot">Middle value of real quotes on 298 US routes, December 2026. Freight class, pickup type and discounts change the final price.</p>`};
 
+async function showLive(d,q,id){const van=d.by_equipment.find(e=>e.id==='van'),dat=D.equipment.types.van;let rows,note;
+ try{const l=await api('live?'+new URLSearchParams({start:q.start,end:q.end,date:q.date}));if(id!==asked)return;
+  rows=cell('Live dry van quote',`${usd(l.total)}<span class="sub">${usd(l.total/d.miles,2)} a mile</span>`,`From Warp for pickup on ${day(l.date)}${l.firm?', firm price':''}`)+cell('This app’s dry van estimate',`${usd(van.total)}<span class="sub">${usd(van.per_mile,2)} a mile</span>`,`The live quote is ${versus(l.total,van.total).toLowerCase()}`);
+  note=`<div class="cell"><a class="map" href="${esc(l.link)}" target="_blank" rel="noopener">See this quote at Warp</a></div>`;
+  $('#live').dataset.foot=`Warp is one freight broker, so other companies will quote differently, and pickups at short notice can cost more. It only quotes dry vans, here for a full truck from ZIP ${esc(l.from_zip)} to ${esc(l.to_zip)}. This app’s dry van price is scaled from refrigerated prices and is less certain.`}
+ catch(x){if(id!==asked)return;rows=cell('Live dry van quote','Not available',esc(x.message));note='';$('#live').dataset.foot='Warp is a freight broker with free live quotes.'}
+ $('#live').innerHTML=`<div class="group">${rows}${cell(`DAT national average, ${esc(dat.name.toLowerCase())}`,usd(dat.per_mile,2)+' a mile',`${esc(D.equipment.month)}, not live. Short trips cost more a mile.`)}${note}</div><p class="foot">${$('#live').dataset.foot}</p>`}
+
 function ask(){const k=kind(),miles=+$('#miles').value;
  if(!chosen.start||!chosen.end)throw Error('Choose a place from the list for both From and To.');
  if(!trip)throw Error('Still working out the distance. Try again in a moment.');
@@ -108,7 +116,7 @@ function ask(){const k=kind(),miles=+$('#miles').value;
  if(!$('#railDate').value)throw Error('Choose a pickup date.');const box=mode()==='intermodal';
  return{origin:trip.rail_from,destination:trip.rail_to,miles,date:$('#railDate').value,mode:mode(),commodity:$('#commodity').value,car_type:box?'46':$('#carType').value,owner:box?'T':$('#owner').value,tons:+$('#tons').value,carloads:+$('#units').value,hazard:$('#hazard').checked}}
 $('#form').onsubmit=async e=>{e.preventDefault();clear();const id=asked,k=kind();let q;try{q=ask()}catch(x){fail(x.message);return}
- $('#go').disabled=true;try{const d=await api(k,q);if(id!==asked)return;$('#result').innerHTML=RESULT[k](d,q);
+ $('#go').disabled=true;try{const d=await api(k,q);if(id!==asked)return;$('#result').innerHTML=RESULT[k](d,q);if(k==='truck')showLive(d,q,id);
  if(d.history)lineChart($('#history'),{lines:[{name:'Real price',color:'var(--none)',points:d.history}],forecast:{date:q.date,value:d.route_per_mile,low:d.route_range[0],high:d.route_range[1]},format:v=>usd(v,2),gapDays:21,label:`Weekly price per mile over two years, ending with an estimate of ${usd(d.route_per_mile,2)}`});
  $('#result').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}catch(x){if(id===asked)fail(x.message)}finally{$('#go').disabled=false}};
 $('#form').addEventListener('change',e=>{if(!['start','end'].includes(e.target.id))clear()});$('#miles').addEventListener('input',clear);

@@ -1,12 +1,12 @@
 import io
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import predict
+from app import live, places, predict
 from app.main import app
 
 client = TestClient(app)
@@ -147,3 +147,59 @@ def test_one_broken_library_does_not_stop_the_app(monkeypatch):
 
 def test_model_files_fit_on_github():
     assert all(f.stat().st_size < 50_000_000 for f in predict.FOLDER.iterdir())
+
+
+class Reply:
+    def __init__(self, status, body):
+        self.status_code, self.body = status, body
+
+    def json(self):
+        if self.body is None:
+            raise ValueError("not JSON")
+        return self.body
+
+
+GOOD = {"price_usd": 2394.46, "currency": "USD", "transit_days": 1, "quote_tier": "firm",
+        "booking_url": "https://www.wearewarp.com/q/1"}
+
+
+def ask_live(monkeypatch, reply, **change):
+    sent = []
+
+    def post(url, **options):
+        sent.append(options["json"])
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    monkeypatch.setattr(live.httpx, "post", post)
+    query = {"start": "15222", "end": ATLANTA, "date": "2020-01-01", **change}
+    return [client.get("/api/live", params=query) for _ in range(2)], sent
+
+
+def test_live_quote_is_kept_and_never_asks_for_a_past_date(monkeypatch):
+    monkeypatch.setattr(live, "kept", {})
+    (first, second), sent = ask_live(monkeypatch, Reply(200, GOOD))
+    assert first.json() == second.json() and first.json()["total"] == 2394 and first.json()["firm"]
+    assert len(sent) == 1, "the second answer comes from memory"
+    assert sent[0]["origin_zip"] == "15222" and sent[0]["destination_zip"].startswith("303")
+    assert sent[0]["pickup_date"] > str(date.today())
+
+
+@pytest.mark.parametrize("reply,words", [
+    (live.httpx.ConnectError("offline"), "could not be reached"), (Reply(429, {}), "limit"),
+    (Reply(200, None), "no live quote"), (Reply(422, GOOD), "no live quote"),
+    (Reply(200, {**GOOD, "price_usd": None}), "no live quote"), (Reply(200, []), "no live quote")])
+def test_live_quote_problems_are_explained(monkeypatch, reply, words):
+    monkeypatch.setattr(live, "kept", {})
+    (answer, _), _ = ask_live(monkeypatch, reply)
+    assert answer.status_code == 503 and words in answer.json()["detail"]
+
+
+def test_live_quote_link_must_go_to_warp(monkeypatch):
+    monkeypatch.setattr(live, "kept", {})
+    (answer, _), _ = ask_live(monkeypatch, Reply(200, {**GOOD, "booking_url": "javascript:alert(1)"}))
+    assert answer.json()["link"] == live.SITE
+
+
+def test_city_zip_codes():
+    assert places.zip_code("93721") == "93721" and places.zip_code(CHICAGO).startswith("606")

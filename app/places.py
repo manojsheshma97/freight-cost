@@ -1,5 +1,5 @@
-"""Searches US cities, towns and ZIP codes. The list is in this project, so nothing typed leaves
-the computer."""
+"""Searches US cities, towns and ZIP codes. The list is in this project, so searching sends
+nothing over the internet."""
 import json
 import re
 from pathlib import Path
@@ -69,6 +69,13 @@ def search(text: str, limit: int = 8) -> List[dict]:
         elif FULL[i][0].startswith(query) or FULL[i][1].startswith(query):
             starts.append(i)
     return [{k: find(TOWNS["id"][i])[k] for k in ("id", "label")} for i in (exact + starts)[:limit]]
+
+
+def zip_code(place_id: str) -> str:
+    """The place's own ZIP code, or the one nearest the middle of town."""
+    if place_id in ZIP_ROW:
+        return place_id
+    return ZIPS["id"][int(np.argmin(air_miles(ZIPS[["lat", "lon"]].to_numpy(), find(place_id)["spot"])))]
 
 
 def road_miles(start, end) -> int:

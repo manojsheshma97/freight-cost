@@ -17,10 +17,13 @@ The **Developer** page shows the data, training, scores, errors and model compar
 The trained models are included, so this works without downloading the data.
 
 ## How a truckload price is made
-1. Both places are found in a list of 31,523 US towns and 33,300 ZIP codes kept in this project. Nothing typed leaves the computer.
+1. Both places are found in a list of 31,523 US towns and 33,300 ZIP codes kept in this project. Searching sends nothing over the internet.
 2. If a USDA route starts within 100 miles and ends within 75, the model predicts that route.
 3. Otherwise the model's prices for all known routes are blended, and nearer ones count more. The app marks this as a rough estimate.
 4. Dry van and flatbed are the refrigerated price scaled by DAT national averages for November 2026.
+5. For comparison, the app asks Warp, a freight broker, for a live dry van quote. This sends the two ZIP codes and the pickup date. It is free, needs no key and books nothing. If it fails, the estimate still works.
+
+DAT and Greenscreens lane rates need a paid contract, so the app shows only DAT's published national average.
 
 ## Accuracy
 Tested on dates after the ones the models learned from. "Typical miss" is the median error.
@@ -57,6 +60,7 @@ Truckload for places without their own prices, tested by hiding known ones:
 ## Limits
 - Truck prices are for refrigerated trailers carrying produce, to ten cities. Dry van and flatbed are scaled, not tested on real routes.
 - The hidden-place test only had farm areas and big cities to hide. Other places may be further off.
+- Live quotes are one company's price, for dry vans only. In five test trips on 26 December 2026 they were 26% to 83% above this app's dry van estimate.
 - When prices swing, errors grow. In 2022 the model did worse than no model.
 - Distances are estimated from a straight line. You can type the real one.
 - Rail prices are at 2021 to 2024 levels. Railroads may mask contract prices in the public file.

@@ -1,0 +1,10 @@
+{
+ "month": "November 2026",
+ "source": "https://www.stocktitan.net/news/ROP/dat-reefer-spot-rate-hits-record-3-64-a-mile-in-7gqpdeicrz0y.html",
+ "publisher": "DAT Freight & Analytics",
+ "types": {
+  "reefer": {"name": "Refrigerated", "per_mile": 3.64, "year_before": 2.54},
+  "van": {"name": "Dry van", "per_mile": 3.05, "year_before": 2.09},
+  "flatbed": {"name": "Flatbed", "per_mile": 3.52, "year_before": 2.47}
+ }
+}

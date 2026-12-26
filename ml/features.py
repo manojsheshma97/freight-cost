@@ -10,6 +10,7 @@ TRUCK_CATEGORIES = ["origin", "destination", "region"]
 TRUCK_NUMBERS = [
     "log_miles", "week_sin", "week_cos", "weeks_ahead", "lane_recent", "origin_recent",
     "lane_latest", "lane_season", "market_season", "diesel_change", "supply",
+    "market_month", "market_half_year",
 ]
 RAIL_CATEGORIES = ["lane", "origin", "destination", "car_type", "commodity", "owner", "mode", "hazard"]
 RAIL_NUMBERS = ["log_miles", "carloads", "tons_per_unit", "week_sin", "week_cos"]
@@ -88,10 +89,11 @@ class TruckHistory:
         self.diesel = WindowMean(np.full(len(diesel), "all"), day_number(diesel["date"]),
                                  np.log(diesel["diesel_price"].to_numpy()))
 
-    def features(self, rows: pd.DataFrame, weeks_ahead: np.ndarray) -> pd.DataFrame:
-        """rows needs date, origin, destination, region and distance."""
+    def features(self, rows: pd.DataFrame, weeks_ahead: np.ndarray, newest=None) -> pd.DataFrame:
+        """rows needs date, origin, destination, region and distance. Uses prices up to
+        weeks_ahead before each date, or up to the date newest when it is given."""
         day = day_number(rows["date"])
-        cutoff = day - 7 * np.asarray(weeks_ahead)
+        cutoff = day - 7 * np.asarray(weeks_ahead) if newest is None else np.full(len(day), day_number([newest])[0])
         lane = (rows["origin"] + ">" + rows["destination"]).to_numpy()
         origin, every = rows["origin"].to_numpy(), np.full(len(rows), "all")
         recent = lambda table, keys, span: table.mean(keys, cutoff - span + 1, cutoff)
@@ -110,6 +112,9 @@ class TruckHistory:
         out["market_season"] = last_year - self.market.mean(every, cutoff - 7 * 52 - 55, cutoff - 7 * 52)
         out["diesel_change"] = recent(self.diesel, every, 14) - recent(self.diesel, every, 91)
         out["supply"] = recent(self.supply, origin, 28)
+        # Which way the whole market is moving, over a short and a longer span.
+        out["market_month"] = recent(self.market, every, 14) - market
+        out["market_half_year"] = market - recent(self.market, every, 182)
         # The model predicts the change from the lane's own recent price, so it can follow
         # prices that are higher than anything in its training years.
         level = (out["lane_recent"].fillna(out["origin_recent"]).fillna(0)).to_numpy()

@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from ml.features import TruckHistory, WindowMean, clean_rail, clean_truck, day_number
+from ml.geo import air_miles, blend, nearby, own_route
 
 
 def truck_rows(prices, start="2023-01-03"):
@@ -61,3 +62,18 @@ def test_clean_rail_prices_each_container_or_car():
 
 def test_day_number_counts_days():
     assert list(day_number(["1970-01-02", "1970-01-11"])) == [1, 10]
+
+
+def test_nearer_routes_count_more_and_the_same_place_uses_its_own_route():
+    lanes = pd.DataFrame({"origin": ["SALINAS-WATSONVILLE CALIFORNIA", "GEORGIA"], "destination": "CHICAGO"})
+    chicago = (41.88, -87.63)
+    near = nearby(lanes, (36.7, -121.6), chicago)
+    assert own_route(near)["origin"] == "SALINAS-WATSONVILLE CALIFORNIA"
+    assert np.exp(blend(near, np.log([4.0, 2.0]), 1000, [0, 0, 0])) == pytest.approx(4.0, rel=0.01)
+    middle = nearby(lanes, (39.0, -100.0), chicago)
+    assert own_route(middle) is None
+    assert 2.0 < np.exp(blend(middle, np.log([4.0, 2.0]), 1000, [0, 0, 0])) < 4.0
+
+
+def test_air_miles():
+    assert air_miles((40.71, -74.01), (34.05, -118.24)) == pytest.approx(2446, abs=5)

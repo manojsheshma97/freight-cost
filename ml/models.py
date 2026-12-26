@@ -7,6 +7,8 @@ import pandas as pd
 
 from ml.features import columns
 
+# Truck models shrink the absolute error, so a few extreme prices pull them around less. The same
+# change made rail slightly worse on its tuning year, so rail keeps the squared error.
 NAMES = {"catboost": "CatBoost", "xgboost": "XGBoost"}
 SEED = 7
 
@@ -16,6 +18,8 @@ class CatBoostModel:
 
     def __init__(self, kind):
         self.categories, self.numbers = columns(kind)
+        self.kind = kind
+        self.loss = "MAE" if kind == "truck" else "RMSE"
 
     def _table(self, x):
         return x[self.categories + self.numbers]
@@ -23,7 +27,7 @@ class CatBoostModel:
     def fit(self, x, y, x_valid=None, y_valid=None, rounds=1200, threads=4):
         from catboost import CatBoostRegressor
         self.model = CatBoostRegressor(
-            iterations=rounds, learning_rate=0.12, depth=8, l2_leaf_reg=5, loss_function="RMSE",
+            iterations=rounds, learning_rate=0.12, depth=8, l2_leaf_reg=5, loss_function=self.loss,
             cat_features=self.categories, random_seed=SEED, thread_count=threads,
             max_ctr_complexity=1, verbose=False, allow_writing_files=False)
         watch = None if x_valid is None else (self._table(x_valid), y_valid)
@@ -37,6 +41,10 @@ class CatBoostModel:
 
     def importance(self):
         return dict(zip(self.categories + self.numbers, self.model.get_feature_importance()))
+
+    def settings(self):
+        return {"Loss": "Absolute error" if self.kind == "truck" else "Squared error", "Trees": int(self.rounds), "Tree depth": 8,
+                "Learning rate": 0.12, "L2 penalty": 5}
 
     def save(self, path: Path):
         self.model.save_model(str(path))
@@ -56,6 +64,8 @@ class XGBoostModel:
         # The route repeats origin and destination, and its thousands of values made the
         # saved model 172 MB.
         self.categories = [c for c in categories if c != "lane"]
+        self.kind = kind
+        self.loss = "reg:absoluteerror" if kind == "truck" else "reg:squarederror"
 
     def _table(self, x):
         table = x[self.categories + self.numbers].copy()
@@ -70,7 +80,7 @@ class XGBoostModel:
         self.model = xgboost.XGBRegressor(
             n_estimators=rounds, learning_rate=0.08, max_depth=8, min_child_weight=10,
             subsample=0.8, colsample_bytree=0.8, reg_lambda=5, tree_method="hist",
-            enable_categorical=True, random_state=SEED, n_jobs=threads,
+            enable_categorical=True, objective=self.loss, random_state=SEED, n_jobs=threads,
             early_stopping_rounds=60 if watch else None)
         self.model.fit(self._table(x), y, verbose=False,
                        eval_set=[(self._table(x_valid), y_valid)] if watch else None)
@@ -83,6 +93,11 @@ class XGBoostModel:
     def importance(self):
         gains = self.model.get_booster().get_score(importance_type="total_gain")
         return {name: 100 * gain / sum(gains.values()) for name, gain in gains.items()}
+
+    def settings(self):
+        return {"Loss": "Absolute error" if self.kind == "truck" else "Squared error", "Trees": int(self.rounds), "Tree depth": 8,
+                "Learning rate": 0.08, "L2 penalty": 5, "Smallest leaf": 10,
+                "Rows and columns per tree": "80%"}
 
     def save(self, path: Path):
         self.model.save_model(str(path))

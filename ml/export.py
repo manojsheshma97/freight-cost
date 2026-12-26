@@ -20,6 +20,26 @@ CAR_TYPES = {
 }
 
 
+def proof(kind: str) -> None:
+    """Joins both libraries' test predictions, so anyone can recompute the scores."""
+    one, two = (pd.read_csv(ROOT / f"data/proof_{kind}_{lib}.csv", dtype={"origin": str, "destination": str})
+                for lib in ("xgboost", "catboost"))
+    if not one["real_price"].equals(two["real_price"]):
+        raise SystemExit(f"The two {kind} models were tested on different prices. Train both again.")
+    one.assign(catboost=two["catboost"]).to_csv(ROOT / f"models/proof_{kind}.csv.gz", index=False)
+
+
+def describe(raw, kept, date, price, source, dataset, about, cleaning) -> dict:
+    """Size, dates and quality checks for one source file."""
+    days = pd.to_datetime(raw[date])
+    prices = raw[price].astype(float)
+    return {"name": about, "dataset": dataset, "source": source, "raw_rows": len(raw), "used_rows": kept,
+            "from": str(days.min().date()), "to": str(days.max().date()),
+            "columns": raw.shape[1], "missing_price_pct": round(float(100 * prices.isna().mean()), 2),
+            "repeated_rows": int(raw.duplicated().sum()), "lowest": round(float(prices.min()), 2),
+            "highest": round(float(prices.max()), 2), "price_column": price, "cleaning": cleaning}
+
+
 def main() -> None:
     truck = clean_truck(pd.read_csv(ROOT / "data/truck.csv.gz"))
     diesel = pd.read_csv(ROOT / "data/diesel.csv.gz", parse_dates=["date"]).dropna()
@@ -60,6 +80,24 @@ def main() -> None:
                        for (o, d), r in pairs.iterrows()},
     }
     (ROOT / "models/app.json").write_text(json.dumps(bundle, separators=(",", ":")))
+    for kind in ("truck", "rail"):
+        proof(kind)
+    site = "https://agtransport.usda.gov/d/"
+    raw_truck = pd.read_csv(ROOT / "data/truck.csv.gz")
+    raw_rail = pd.read_csv(ROOT / "data/rail.csv.gz", dtype={"originbea": str, "terminationbea": str})
+    raw_diesel = pd.read_csv(ROOT / "data/diesel.csv.gz")
+    (ROOT / "models/data.json").write_text(json.dumps([
+        describe(raw_truck, len(truck), "date", "rpm", site + "acar-e3r8", "acar-e3r8",
+                 "USDA refrigerated truck rates",
+                 "Rows without a price or distance are dropped. Prices for different crops on the same "
+                 "route and week are averaged into one."),
+        describe(raw_rail, len(rail), "waybilldate", "freightrevenue", site + "xve5-xb56", "xve5-xb56",
+                 "Federal rail waybill sample",
+                 "Two fixed days from every month. Trips under 50 miles and the outer 0.1% of prices "
+                 "per mile are dropped."),
+        describe(raw_diesel, len(diesel), "date", "diesel_price", site + "x88w-atzp", "x88w-atzp",
+                 "US diesel prices", "Weeks without a price are dropped."),
+    ], indent=1))
     print(len(lanes), "truck lanes,", len(used), "rail areas,", len(pairs), "rail pairs")
 
 

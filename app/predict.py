@@ -1,17 +1,22 @@
 """Loads the trained models and turns a request into a price."""
 import csv
+import hashlib
 import json
 import logging
 import re
 from datetime import date as Date
 from datetime import timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
 
-from ml.features import MAX_WEEKS_AHEAD, TruckHistory, rail_features
+from app import places
+from ml.features import MAX_WEEKS_AHEAD, TruckHistory, distance_curve, rail_features
+from ml.geo import blend, gap_group, nearby, own_route
 from ml.models import MODELS, NAMES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,7 +26,12 @@ log = logging.getLogger("uvicorn.error")
 APP = json.loads((FOLDER / "app.json").read_text())
 LAST_TRUCK_DATE = Date.fromisoformat(APP["truck_last"])
 LAST_FORECAST_DATE = LAST_TRUCK_DATE + timedelta(weeks=MAX_WEEKS_AHEAD)
-LANES = {(l["origin"], l["destination"]): l for l in APP["truck_lanes"]}
+ROUTES = pd.DataFrame(APP["truck_lanes"]).rename(columns={"miles": "distance"})
+ORIGIN_NAMES = json.loads((ROOT / "reference/origin_names.json").read_text())
+EQUIPMENT = json.loads((ROOT / "reference/equipment.json").read_text())
+UNCOVERED = json.loads((FOLDER / "uncovered.json").read_text())
+USDA = "https://agtransport.usda.gov/resource/acar-e3r8.json"
+STALE_DAYS = 21
 
 
 class BadRequest(ValueError):
@@ -66,32 +76,114 @@ def compare(models, values) -> list:
             for m, v in zip(models, values)]
 
 
-def truck(origin: str, destination: str, day: Date) -> dict:
-    lane = LANES.get((origin, destination))
-    if lane is None:
-        raise BadRequest("There are no recent prices for this route. Choose another one.")
+def trip(start_id: str, end_id: str) -> dict:
+    """Where a trip starts and ends, and about how long it is."""
+    start, end = places.find(start_id), places.find(end_id)
+    if start is None or end is None:
+        raise BadRequest("Choose both places from the list.")
+    areas = [places.rail_area(p["spot"], APP["rail_areas"]) for p in (start, end)]
+    miles = places.road_miles(start["spot"], end["spot"])
+    known = APP["rail_miles"].get(">".join(areas))
+    near = nearby(ROUTES, start["spot"], end["spot"])
+    own = own_route(near)
+    query = urlencode({"api": 1, "origin": start["label"], "destination": end["label"],
+                       "travelmode": "driving"})
+    return {"from": start["label"], "to": end["label"], "miles": miles,
+            "covered": own is not None, "rail_from": areas[0], "rail_to": areas[1],
+            "rail_miles": known[0] if known else miles, "map": f"https://www.google.com/maps/dir/?{query}"}
+
+
+def records_link(origin: str, destination: str, first: Date, last: Date) -> str:
+    """The USDA's own records for one route, in the browser."""
+    text = lambda value: value.replace("'", "''")
+    return USDA + "?" + urlencode({
+        "$select": "date,origin,destination,commodity,distance,weeklow,weekhigh,rpm",
+        "$where": f"origin='{text(origin)}' and destination='{text(destination)}' and date between "
+                  f"'{first}T00:00:00' and '{last}T23:59:59'",
+        "$order": "date"})
+
+
+def route_prices(origin: str, destination: str) -> pd.DataFrame:
+    return HISTORY[(HISTORY["origin"] == origin) & (HISTORY["destination"] == destination)]
+
+
+def route_name(row) -> str:
+    return f"{ORIGIN_NAMES.get(row['origin'], row['origin'].title())} to {row['destination'].title()}"
+
+
+def no_model_guess(origin: str, destination: str, cutoff: Date) -> Optional[dict]:
+    """The route's average over its last eight weeks: what to beat, and how to check it."""
+    first = cutoff - timedelta(days=55)
+    past = route_prices(origin, destination)
+    past = past[past["date"].between(pd.Timestamp(first), pd.Timestamp(cutoff))]
+    if past.empty:
+        return None
+    return {"per_mile": round(float(np.exp(np.log(past["rpm"]).mean())), 2), "from": str(first),
+            "to": str(cutoff), "link": records_link(origin, destination, first, cutoff),
+            "prices": [[str(r.date.date()), round(float(r.rpm), 2)] for r in past.itertuples()]}
+
+
+def truck(start: str, end: str, day: Date, equipment: str, miles: Optional[float]) -> dict:
+    where = [places.find(p) for p in (start, end)]
+    if None in where:
+        raise BadRequest("Choose both places from the list.")
     if not LAST_TRUCK_DATE <= day <= LAST_FORECAST_DATE:
         raise BadRequest(f"Choose a date from {LAST_TRUCK_DATE} to {LAST_FORECAST_DATE}.")
+    miles = miles or places.road_miles(where[0]["spot"], where[1]["spot"])
+    if miles < 100:
+        raise BadRequest("Truck prices are only reliable from 100 miles.")
     weeks = max(1, -(-(day - LAST_TRUCK_DATE).days // 7))
-    row = pd.DataFrame([{"date": pd.Timestamp(day), "origin": origin, "destination": destination,
-                         "region": lane["region"], "distance": lane["miles"]}])
+    near = nearby(ROUTES, where[0]["spot"], where[1]["spot"])
+    own = own_route(near)
+    rows = near if own is None else near.loc[[own.name]]
+    rows = rows.assign(date=pd.Timestamp(day))
     values = []
     for m in TRUCK:
-        x = FEATURES[m["library"]].features(row, np.array([weeks]))
-        values.append(float(m["model"].predict(x)[0] + x["base"].iloc[0]))
+        curve = m["report"]["curve"]
+        x = FEATURES[m["library"]].features(rows, np.full(len(rows), weeks), newest=LAST_TRUCK_DATE)
+        above = m["model"].predict(x) + x["base"].to_numpy() - distance_curve(rows["distance"], curve)
+        values.append(blend(rows, above, miles, curve))
+
+    gap = gap_group(near)
     report = TRUCK[0]["report"]
     band = next(k for k in report["ranges"] if weeks <= int(k.split("-")[1]))
-    past = HISTORY[(HISTORY["origin"] == origin) & (HISTORY["destination"] == destination)]
-    year_ago = past[(past["date"] - pd.Timestamp(day - timedelta(weeks=52))).abs() <= pd.Timedelta(weeks=3)]
-    latest = past.iloc[-1]
-    return {
-        **money_range(values[0], report["ranges"][band], lane["miles"]),
-        "miles": lane["miles"], "weeks_ahead": weeks, "models": compare(TRUCK, values),
-        "range_pct": round(report["range_test_pct"]),
-        "typical_error_pct": round(report["by_weeks_ahead"][band]["model"]["median_error_pct"]),
-        "latest": {"date": str(latest["date"].date()), "per_mile": round(float(latest["rpm"]), 2)},
-        "year_ago": None if year_ago.empty else round(float(year_ago["rpm"].mean()), 2),
+    limits = report["ranges"][band] if own is not None else UNCOVERED["ranges"][gap]
+    typical = report["by_weeks_ahead"][band]["model"] if own is not None else UNCOVERED["gaps"][gap]
+    # The data is for refrigerated trailers. Others are scaled by published national averages.
+    share = {k: t["per_mile"] / EQUIPMENT["types"]["reefer"]["per_mile"] for k, t in EQUIPMENT["types"].items()}
+    scale = float(np.log(share[equipment]))
+    out = {
+        **money_range(values[0] + scale, limits, miles), "miles": miles, "weeks_ahead": weeks,
+        "from": where[0]["label"], "to": where[1]["label"], "covered": own is not None,
+        "equipment": equipment, "models": compare(TRUCK, values),
+        "typical_error_pct": round(typical["median_error_pct"]),
+        "by_equipment": [{"id": k, "name": EQUIPMENT["types"][k]["name"],
+                          "per_mile": round(float(np.exp(values[0])) * s, 2),
+                          "total": round(float(np.exp(values[0])) * s * miles)} for k, s in share.items()],
     }
+    if own is None:
+        out["gap"] = gap
+        best = near.sort_values("weight", ascending=False).head(3)
+        out["nearest"] = [{"route": route_name(r), "from_start": round(r["from_start"]),
+                           "from_end": round(r["from_end"]),
+                           "latest": round(float(route_prices(r["origin"], r["destination"])["rpm"].iloc[-1]), 2)}
+                          for _, r in best.iterrows()]
+        return out
+    past = route_prices(own["origin"], own["destination"])
+    year_ago = past[(past["date"] - pd.Timestamp(day - timedelta(weeks=52))).abs() <= pd.Timedelta(weeks=3)]
+    shift = float(distance_curve([own["distance"]], report["curve"])[0]
+                  - distance_curve([miles], report["curve"])[0])
+    low, high = (round(float(np.exp(values[0] + shift + v)), 2) for v in limits)
+    out.update({
+        "route": route_name(own), "route_miles": own["distance"],
+        "route_per_mile": round(float(np.exp(values[0] + shift)), 2), "route_range": [low, high],
+        "latest": {"date": str(past.iloc[-1]["date"].date()), "per_mile": round(float(past.iloc[-1]["rpm"]), 2)},
+        "year_ago": None if year_ago.empty else round(float(year_ago["rpm"].mean()), 2),
+        "history": [[str(r.date.date()), round(float(r.rpm), 2)] for r in
+                    past[past["date"] > pd.Timestamp(LAST_TRUCK_DATE - timedelta(weeks=104))].itertuples()],
+        "no_model": no_model_guess(own["origin"], own["destination"], LAST_TRUCK_DATE),
+    })
+    return out
 
 
 def rail(origin: str, destination: str, day: Date, mode: str, commodity: str, car_type: str,
@@ -121,7 +213,6 @@ def rail(origin: str, destination: str, day: Date, mode: str, commodity: str, ca
     return {
         **money_range(values[0], report["ranges"][mode], miles, carloads),
         "miles": miles, "units": carloads, "models": compare(RAIL, values),
-        "range_pct": round(report["range_test_pct"]),
         "typical_error_pct": round(report["by_mode"][mode]["model"]["median_error_pct"]),
         "similar": known[1] if known else 0,
     }
@@ -156,12 +247,35 @@ def ltl(miles: float, pounds: float) -> dict:
 
 
 def options() -> dict:
-    names = json.loads((ROOT / "reference/origin_names.json").read_text())
-    names = {o: names.get(o, o.title()) for o, _ in LANES}
-    return {**APP, "origin_names": names, "truck_until": str(LAST_FORECAST_DATE)}
+    return {"truck_last": APP["truck_last"], "truck_until": str(LAST_FORECAST_DATE),
+            "rail_years": APP["rail_years"], "rail_areas": APP["rail_areas"], "rail_goods": APP["rail_goods"],
+            "rail_cars": APP["rail_cars"], "rail_usual_car": APP["rail_usual_car"],
+            "equipment": EQUIPMENT, "typical_error_pct": {
+                kind: round(models[0]["report"]["test"]["median_error_pct"])
+                for kind, models in (("truck", TRUCK), ("rail", RAIL))}}
 
 
-def accuracy() -> dict:
-    keep = ("test", "simple_test", "test_from", "test_to", "learn_rows", "range_test_pct", "importance")
-    return {kind: [{"name": NAMES[m["library"]], **{k: m["report"][k] for k in keep}} for m in models]
-            for kind, models in (("truck", TRUCK), ("rail", RAIL))}
+def health() -> dict:
+    """For a quick check that everything loaded and the prices are still fresh."""
+    age = (Date.today() - LAST_TRUCK_DATE).days
+    missing = [f"{kind} {NAMES[lib]}" for kind, models in (("truck", TRUCK), ("rail", RAIL))
+               for lib in NAMES if lib not in {m["library"] for m in models}]
+    return {"status": "check" if missing or age > STALE_DAYS else "ok", "missing_models": missing,
+            "truck_prices_age_days": age, "stale_after_days": STALE_DAYS}
+
+
+@lru_cache(maxsize=1)
+def files() -> list:
+    return [{"name": f.name, "bytes": f.stat().st_size,
+             "fingerprint": hashlib.sha256(f.read_bytes()).hexdigest()[:12]}
+            for f in sorted(FOLDER.iterdir()) if f.suffix in (".ubj", ".cbm")]
+
+
+def developer() -> dict:
+    """Everything the Developer page shows, straight from the training reports."""
+    read = lambda name: json.loads((FOLDER / name).read_text())
+    return {"health": health(), "files": files(), "data": read("data.json"),
+            "experiments": read("experiments.json"), "uncovered": UNCOVERED, "equipment": EQUIPMENT,
+            "origin_names": ORIGIN_NAMES,
+            "models": {kind: [{"name": NAMES[m["library"]], **m["report"]} for m in models]
+                       for kind, models in (("truck", TRUCK), ("rail", RAIL))}}

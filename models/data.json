@@ -1,0 +1,50 @@
+[
+ {
+  "name": "USDA refrigerated truck rates",
+  "dataset": "acar-e3r8",
+  "source": "https://agtransport.usda.gov/d/acar-e3r8",
+  "raw_rows": 207614,
+  "used_rows": 199457,
+  "from": "2000-01-04",
+  "to": "2026-12-15",
+  "columns": 11,
+  "missing_price_pct": 0.4,
+  "repeated_rows": 0,
+  "lowest": 0.13,
+  "highest": 41.67,
+  "price_column": "rpm",
+  "cleaning": "Rows without a price or distance are dropped. Prices for different crops on the same route and week are averaged into one."
+ },
+ {
+  "name": "Federal rail waybill sample",
+  "dataset": "xve5-xb56",
+  "source": "https://agtransport.usda.gov/d/xve5-xb56",
+  "raw_rows": 279218,
+  "used_rows": 266443,
+  "from": "2021-01-10",
+  "to": "2024-12-24",
+  "columns": 16,
+  "missing_price_pct": 0.0,
+  "repeated_rows": 21793,
+  "lowest": 1.0,
+  "highest": 1278500.0,
+  "price_column": "freightrevenue",
+  "cleaning": "Two fixed days from every month. Trips under 50 miles and the outer 0.1% of prices per mile are dropped."
+ },
+ {
+  "name": "US diesel prices",
+  "dataset": "x88w-atzp",
+  "source": "https://agtransport.usda.gov/d/x88w-atzp",
+  "raw_rows": 1710,
+  "used_rows": 1710,
+  "from": "1994-03-21",
+  "to": "2026-12-21",
+  "columns": 2,
+  "missing_price_pct": 0.0,
+  "repeated_rows": 0,
+  "lowest": 0.95,
+  "highest": 6.53,
+  "price_column": "diesel_price",
+  "cleaning": "Weeks without a price are dropped."
+ }
+]

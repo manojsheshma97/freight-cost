@@ -2,20 +2,22 @@ from datetime import date as Date
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app import predict
+from app import places, predict
 
-PAGE = Path(__file__).resolve().parent.parent / "static" / "index.html"
+STATIC = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Freight Cost")
 
 
 class Truck(BaseModel):
-    origin: str
-    destination: str
+    start: str
+    end: str
     date: Date
+    equipment: Literal["reefer", "van", "flatbed"] = "reefer"
+    miles: Optional[float] = Field(None, ge=1, le=4000, allow_inf_nan=False)
 
 
 class Ltl(BaseModel):
@@ -46,7 +48,17 @@ def answer(price, body: BaseModel) -> dict:
 
 @app.get("/")
 def page():
-    return FileResponse(PAGE, headers={"Cache-Control": "no-cache"})
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/developer")
+def developer_page():
+    return FileResponse(STATIC / "developer.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/static/{name}")
+def shared_file(name: Literal["style.css", "shared.js"]):
+    return FileResponse(STATIC / name, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/options")
@@ -54,14 +66,40 @@ def options():
     return predict.options()
 
 
-@app.get("/api/accuracy")
-def accuracy():
-    return predict.accuracy()
+@app.get("/api/places")
+def find_places(q: str = Query(max_length=80)):
+    return places.search(q)
+
+
+@app.get("/api/trip")
+def trip(start: str, end: str):
+    try:
+        return predict.trip(start, end)
+    except predict.BadRequest as error:
+        raise HTTPException(422, str(error))
+
+
+@app.get("/api/developer")
+def developer():
+    return predict.developer()
+
+
+@app.get("/api/health")
+def health():
+    return predict.health()
+
+
+@app.get("/api/proof/{kind}.csv")
+def proof(kind: Literal["truck", "rail"]):
+    """Every test prediction beside the real price. Stored compressed; the browser unpacks it."""
+    return FileResponse(predict.FOLDER / f"proof_{kind}.csv.gz", media_type="text/csv",
+                        headers={"Content-Encoding": "gzip",
+                                 "Content-Disposition": f'attachment; filename="freight-cost-{kind}-test.csv"'})
 
 
 @app.post("/api/truck")
 def truck(body: Truck):
-    return answer(lambda origin, destination, date: predict.truck(origin, destination, date), body)
+    return answer(lambda date, **rest: predict.truck(day=date, **rest), body)
 
 
 @app.post("/api/ltl")
